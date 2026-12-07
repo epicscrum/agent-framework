@@ -1,6 +1,6 @@
 {
   "name": "@epicscrum/agent-framework",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Environment-agnostic backlog, 7-topology workflow orchestration, Managed-Block sync, and binary loop validation for @epicscrum/* apps.",
   "type": "module",
   "sideEffects": false,
@@ -52,7 +52,8 @@
     "build": "tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build && npm run smoke",
+    "smoke": "node -e \"import('./dist/esm/index.js')\""
   },
   "publishConfig": {
     "access": "public"

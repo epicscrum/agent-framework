@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { syncManagedBlockFile } from "./managed-block";
+import { syncManagedBlockFile } from "./managed-block.js";
 import {
   AgentFrameworkConfigSchema,
   TOPOLOGY_IDS,
   TOPOLOGY_PRESETS,
   type TopologyId,
-} from "./schemas";
-import { validateBinaryLoop } from "./validator";
+} from "./schemas.js";
+import { validateBinaryLoop } from "./validator.js";
 
 const VERSION = "1.0.0";
 

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DispatchSchema, type DispatchState } from "./schemas";
+import { DispatchSchema, type DispatchState } from "./schemas.js";
 
 export interface GateCheckResult {
   readonly name: string;
