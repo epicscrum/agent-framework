@@ -8,3 +8,4 @@ export * from "./docs/harnesses.js";
 export * from "./docs/manifest.js";
 export * from "./docs/rules.js";
 export * from "./docs/provision.js";
+export * from "./docs/check.js";

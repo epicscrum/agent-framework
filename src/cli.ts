@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { checkDocsEndpoints } from "./docs/check.js";
 import { provisionDocs, type ProvisionReport } from "./docs/provision.js";
 import { DOCS_HARNESS_IDS, DOCS_PROVIDER_IDS } from "./docs/providers.js";
 import { syncManagedBlockFile } from "./managed-block.js";
@@ -127,7 +128,7 @@ function printDocsReport(report: ProvisionReport, showHints: boolean): void {
   if (showHints) for (const hint of report.hints) console.log(`ℹ ${hint}`);
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cmd = args[0] ?? "--help";
   const cwd = process.cwd();
@@ -162,10 +163,12 @@ function main(): void {
     const loopFlag = args.find((a) => a.startsWith("--loop="))?.split("=")[1];
     const loop = loopFlag === "2" ? 2 : 1;
     const report = validateBinaryLoop({ cwd, loop });
-    for (const check of report.checks) {
+    const online = args.includes("--online") ? await checkDocsEndpoints(cwd) : [];
+    const checks = [...report.checks, ...online];
+    for (const check of checks) {
       console.log(`${check.ok ? "✔" : "✖"} [${check.name}] ${check.details}`);
     }
-    process.exit(report.ok ? 0 : 1);
+    process.exit(checks.every((c) => c.ok) ? 0 : 1);
   }
 
   console.log(`Usage: agent-framework <init|switch|sync|validate> [options]
@@ -173,14 +176,15 @@ Topologies: ${TOPOLOGY_IDS.join(", ")}
 
 init|switch|sync options:
   --force                    Overwrite docs MCP entries that were edited or are not ours
+validate options:
+  --loop=1|2                 Which binary loop to run (default 1)
+  --online                   Also confirm each enabled docs MCP endpoint is reachable (never fails when offline)
 init|switch options:
   --harnesses=<a,b>          Enable live docs MCP servers for: ${DOCS_HARNESS_IDS.join(", ")}
   --providers=<a,b>          Always enable these providers (others are auto-detected): ${DOCS_PROVIDER_IDS.join(", ")}`);
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error: unknown) => {
   if (error instanceof Error) fail(error.message);
   throw error;
-}
+});

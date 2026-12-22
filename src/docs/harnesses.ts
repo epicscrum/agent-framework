@@ -142,6 +142,10 @@ export interface ApplyResult {
   /** Ownership to record after this write: server name → sha256 of its fingerprint. */
   readonly owned: Readonly<Record<string, string>>;
   readonly conflicts: readonly DocsConflict[];
+  /** Entry names that were (or, for a dry run, would be) added or rewritten. */
+  readonly updated: readonly string[];
+  /** Entry names that were (or would be) removed. */
+  readonly removed: readonly string[];
 }
 
 interface Plan {
@@ -246,7 +250,7 @@ export function applyJsonServers(
   });
 
   if (plan.set.length === 0 && plan.remove.length === 0) {
-    return { text: existingText ?? "", changed: false, owned: plan.owned, conflicts: plan.conflicts };
+    return { text: existingText ?? "", changed: false, owned: plan.owned, conflicts: plan.conflicts, updated: plan.set, removed: plan.remove };
   }
 
   for (const name of plan.remove) delete servers[name];
@@ -255,7 +259,7 @@ export function applyJsonServers(
 
   const eol = detectEol(source);
   const text = withEol(`${JSON.stringify(root, null, 2)}\n`, eol);
-  return { text, changed: true, owned: plan.owned, conflicts: plan.conflicts };
+  return { text, changed: true, owned: plan.owned, conflicts: plan.conflicts, updated: plan.set, removed: plan.remove };
 }
 
 export const CODEX_BEGIN_MARKER = "# BEGIN @epicscrum/agent-framework (managed — do not edit)";
@@ -339,7 +343,7 @@ export function applyCodexToml(
   });
 
   if (plan.set.length === 0 && plan.remove.length === 0) {
-    return { text: existingText ?? "", changed: false, owned: plan.owned, conflicts: plan.conflicts };
+    return { text: existingText ?? "", changed: false, owned: plan.owned, conflicts: plan.conflicts, updated: plan.set, removed: plan.remove };
   }
 
   for (const name of plan.remove) owned.delete(name);
@@ -361,6 +365,8 @@ export function applyCodexToml(
     changed: true,
     owned: plan.owned,
     conflicts: plan.conflicts,
+    updated: plan.set,
+    removed: plan.remove,
   };
 }
 

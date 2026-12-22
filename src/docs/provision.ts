@@ -16,14 +16,17 @@ import {
   readSyncManifest,
   setMcpOwnership,
   writeSyncManifest,
+  type McpOwnership,
+  type SyncManifest,
 } from "./manifest.js";
-import type { DocsProviderId } from "./providers.js";
+import type { DocsHarnessId, DocsProviderId } from "./providers.js";
 import {
   DOCS_RULES_PATH,
   docsAgentsLines,
   planClaudeMd,
   renderDocsRules,
   type ClaudeMdAction,
+  type ClaudeMdPlan,
 } from "./rules.js";
 
 export interface ProvisionOptions {
@@ -65,20 +68,34 @@ function writeText(path: string, text: string): void {
   writeFileSync(path, text, "utf8");
 }
 
-interface PlannedWrite {
+export interface PlannedWrite {
   readonly target: HarnessTarget;
   readonly result: ApplyResult;
 }
 
+/** Everything `provisionDocs` would do, computed without touching the filesystem. */
+export interface DocsProvisionPlan {
+  readonly providers: readonly DocsProviderId[];
+  readonly harnesses: readonly DocsHarnessId[];
+  /** True when at least one provider and at least one harness are enabled. */
+  readonly active: boolean;
+  readonly writes: readonly PlannedWrite[];
+  readonly manifest: SyncManifest;
+  readonly nextOwnership: McpOwnership;
+  /** Content for the rules file, or `null` when it should not exist. */
+  readonly rulesText: string | null;
+  /** True when the rules file on disk differs from `rulesText` (including missing or stale). */
+  readonly rulesDiffer: boolean;
+  readonly claude: ClaudeMdPlan;
+  readonly warnings: readonly string[];
+  readonly hints: readonly string[];
+}
+
 /**
- * Brings every harness config, the rules file, the CLAUDE.md import and the ownership manifest in
- * line with `docs`. Everything is planned before anything is written, so a malformed config file
- * aborts the whole run without leaving partial output behind.
- *
- * With `docs` undefined and nothing previously owned this does nothing at all, which keeps repos
- * that never opted in exactly as they were.
+ * Computes the full provisioning plan. Reads files but never writes, and throws `DocsConfigError`
+ * if a target file is unsafe to merge into. `provisionDocs` applies it; `validate` only inspects it.
  */
-export function provisionDocs(options: ProvisionOptions): ProvisionReport {
+export function planDocsProvision(options: ProvisionOptions): DocsProvisionPlan {
   const { cwd, docs, version, force = false } = options;
 
   const providers = resolveDocsProviders(docs, readProjectDependencies(cwd));
@@ -90,7 +107,7 @@ export function provisionDocs(options: ProvisionOptions): ProvisionReport {
   const manifest = readSyncManifest(cwd);
   const previous = getMcpOwnership(manifest);
 
-  const planned: PlannedWrite[] = [];
+  const writes: PlannedWrite[] = [];
   const nextOwnership: Record<string, Readonly<Record<string, string>>> = {};
   const warnings: string[] = [];
   const hints: string[] = [];
@@ -103,7 +120,7 @@ export function provisionDocs(options: ProvisionOptions): ProvisionReport {
       previous: previous[target.file],
       force,
     });
-    planned.push({ target, result });
+    writes.push({ target, result });
     nextOwnership[target.file] = result.owned;
     for (const skip of built.skipped) {
       warnings.push(`${target.file}: ${skip.provider} skipped (${skip.reason})`);
@@ -120,40 +137,24 @@ export function provisionDocs(options: ProvisionOptions): ProvisionReport {
       continue;
     }
     const result = applyHarnessTarget(target, existing, {}, { previous: names, force });
-    planned.push({ target, result });
+    writes.push({ target, result });
     nextOwnership[file] = result.owned;
   }
 
-  for (const { target, result } of planned) {
+  for (const { target, result } of writes) {
     for (const conflict of result.conflicts) {
       warnings.push(`${target.file}: "${conflict.name}" ${CONFLICT_TEXT[conflict.reason]}`);
     }
   }
 
   const harnesses = docs?.harnesses ?? [];
-  const claudePath = resolve(cwd, "CLAUDE.md");
-  const claude = planClaudeMd(readTextOrNull(claudePath), version, active && harnesses.includes("claude-code"));
-
-  const rulesPath = resolve(cwd, DOCS_RULES_PATH);
+  const claude = planClaudeMd(
+    readTextOrNull(resolve(cwd, "CLAUDE.md")),
+    version,
+    active && harnesses.includes("claude-code")
+  );
   const rulesText = active ? renderDocsRules(providers, harnesses) : null;
-
-  // ---- apply ----
-  const written: string[] = [];
-  for (const { target, result } of planned) {
-    if (!result.changed) continue;
-    writeText(resolve(cwd, target.file), result.text);
-    written.push(target.file);
-  }
-
-  if (rulesText !== null) {
-    if (readTextOrNull(rulesPath) !== rulesText) writeText(rulesPath, rulesText);
-  } else if (existsSync(rulesPath)) {
-    rmSync(rulesPath);
-  }
-
-  if (claude.text !== null) writeText(claudePath, claude.text);
-
-  writeSyncManifest(cwd, setMcpOwnership(manifest, nextOwnership));
+  const rulesDiffer = readTextOrNull(resolve(cwd, DOCS_RULES_PATH)) !== rulesText;
 
   if (docs && providers.length > 0 && targets.length === 0) {
     hints.push('docs.harnesses is empty, so no MCP config was written. Add harnesses, for example "claude-code" or "antigravity-cli".');
@@ -162,11 +163,56 @@ export function provisionDocs(options: ProvisionOptions): ProvisionReport {
 
   return {
     providers: wanted,
-    written,
+    harnesses,
+    active,
+    writes,
+    manifest,
+    nextOwnership,
+    rulesText,
+    rulesDiffer,
+    claude,
     warnings,
-    agentsLines: active ? docsAgentsLines() : [],
     hints,
-    claudeMd: claude.action,
+  };
+}
+
+/**
+ * Brings every harness config, the rules file, the CLAUDE.md import and the ownership manifest in
+ * line with `docs`. Everything is planned before anything is written, so a malformed config file
+ * aborts the whole run without leaving partial output behind.
+ *
+ * With `docs` undefined and nothing previously owned this does nothing at all, which keeps repos
+ * that never opted in exactly as they were.
+ */
+export function provisionDocs(options: ProvisionOptions): ProvisionReport {
+  const { cwd } = options;
+  const plan = planDocsProvision(options);
+
+  const written: string[] = [];
+  for (const { target, result } of plan.writes) {
+    if (!result.changed) continue;
+    writeText(resolve(cwd, target.file), result.text);
+    written.push(target.file);
+  }
+
+  const rulesPath = resolve(cwd, DOCS_RULES_PATH);
+  if (plan.rulesText !== null) {
+    if (plan.rulesDiffer) writeText(rulesPath, plan.rulesText);
+  } else if (existsSync(rulesPath)) {
+    rmSync(rulesPath);
+  }
+
+  if (plan.claude.text !== null) writeText(resolve(cwd, "CLAUDE.md"), plan.claude.text);
+
+  writeSyncManifest(cwd, setMcpOwnership(plan.manifest, plan.nextOwnership));
+
+  return {
+    providers: plan.providers,
+    written,
+    warnings: plan.warnings,
+    agentsLines: plan.active ? docsAgentsLines() : [],
+    hints: plan.hints,
+    claudeMd: plan.claude.action,
   };
 }
 

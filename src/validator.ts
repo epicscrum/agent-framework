@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { checkDocsMcp } from "./docs/check.js";
 import { DispatchSchema, type DispatchState } from "./schemas.js";
 
 export interface GateCheckResult {
@@ -116,6 +117,10 @@ export function validateBinaryLoop(options: {
       checks.push(runShellGate("playwright_loop2", "npx playwright test", cwd));
     }
   }
+
+  // Only present for repos that opted in to live docs MCP provisioning (EPIC-AF-005).
+  const docsCheck = checkDocsMcp(cwd);
+  if (docsCheck) checks.push(docsCheck);
 
   return {
     ok: checks.every((c) => c.ok),
