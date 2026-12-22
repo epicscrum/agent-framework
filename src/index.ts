@@ -1,6 +1,7 @@
 export * from "./schemas.js";
 export * from "./glob.js";
 export * from "./config.js";
+export * from "./scope.js";
 export * from "./managed-block.js";
 export * from "./validator.js";
 export * from "./docs/providers.js";

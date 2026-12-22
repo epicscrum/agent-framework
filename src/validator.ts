@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkDocsMcp } from "./docs/check.js";
 import { DispatchSchema, type DispatchState } from "./schemas.js";
+import { checkScope } from "./scope.js";
 
 export interface GateCheckResult {
   readonly name: string;
@@ -16,35 +17,15 @@ export interface BinaryLoopReport {
   readonly checks: readonly GateCheckResult[];
 }
 
-function globToRegex(glob: string): RegExp {
-  const normalised = glob.replace(/\\/g, "/");
-  const escaped = normalised
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*\*/g, "::DOUBLE_STAR::")
-    .replace(/\*/g, "[^/]*")
-    .replace(/::DOUBLE_STAR::/g, ".*");
-  return new RegExp(`^${escaped}$`);
-}
-
 export function checkAllowedFiles(
   changedFiles: readonly string[],
   allowedGlobs: readonly string[],
   forbiddenGlobs: readonly string[] = []
 ): GateCheckResult {
-  const allowedRegexes = allowedGlobs.map(globToRegex);
-  const forbiddenRegexes = forbiddenGlobs.map(globToRegex);
-
-  const violations: string[] = [];
-  for (const file of changedFiles) {
-    const norm = file.replace(/\\/g, "/");
-    if (forbiddenRegexes.some((rx) => rx.test(norm))) {
-      violations.push(`${norm} (forbidden)`);
-      continue;
-    }
-    if (!allowedRegexes.some((rx) => rx.test(norm))) {
-      violations.push(`${norm} (outside allowed_files)`);
-    }
-  }
+  const scope = checkScope(changedFiles, allowedGlobs, forbiddenGlobs);
+  const violations = scope.violations.map(
+    ({ path, reason }) => `${path.replace(/\\/g, "/")} (${reason === "forbidden" ? "forbidden" : "outside allowed_files"})`
+  );
 
   return {
     name: "allowed_files",
