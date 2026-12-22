@@ -110,7 +110,8 @@ export function validateBinaryLoop(options: {
   }
 
   if (!options.skipCommands) {
-    checks.push(runShellGate("codesentry", "npx codesentry scan", cwd));
+    // Scoped package name on purpose: a bare `codesentry` can resolve to an unrelated package on PATH.
+    checks.push(runShellGate("codesentry", "npx @epicscrum/codesentry scan", cwd));
     checks.push(runShellGate("typecheck", "npx tsc --noEmit", cwd));
     checks.push(runShellGate("vitest", "npx vitest run", cwd));
     if (loop === 2) {
