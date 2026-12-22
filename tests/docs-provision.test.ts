@@ -205,3 +205,20 @@ describe("provisionDocs", () => {
     );
   });
 });
+
+describe("Antigravity hint with nothing to allow", () => {
+  it("drops the permission sentence when only context7 is enabled", () => {
+    const cwd = makeProject({});
+    const report = run(cwd, cfg({ providers: ["context7"], harnesses: ["antigravity-cli"], autoDetect: false }));
+    const hints = report.hints.join("\n");
+    expect(hints).toContain("until the workspace is trusted.");
+    expect(hints).not.toContain("allow  in");
+    expect(hints).not.toContain("unattended");
+  });
+
+  it("still names the servers to allow when a no-auth provider is enabled", () => {
+    const cwd = makeProject({});
+    const report = run(cwd, cfg({ providers: ["gemini-api"], harnesses: ["antigravity-cli"], autoDetect: false }));
+    expect(report.hints.join("\n")).toContain("allow mcp(geminiDocs/*) in its permissions");
+  });
+});

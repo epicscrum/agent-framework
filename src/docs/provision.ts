@@ -227,7 +227,9 @@ function buildHints(providers: readonly DocsProviderId[], harnesses: readonly st
       .map((id) => `mcp(${DOCS_PROVIDERS[id].serverName}/*)`)
       .join(", ");
     hints.push(
-      `Antigravity CLI ignores workspace MCP config until the workspace is trusted, and asks before running MCP tools by default. For unattended runs, allow ${allow} in its permissions.`
+      allow
+        ? `Antigravity CLI ignores workspace MCP config until the workspace is trusted, and asks before running MCP tools by default. For unattended runs, allow ${allow} in its permissions.`
+        : "Antigravity CLI ignores workspace MCP config until the workspace is trusted."
     );
   }
   if (harnesses.includes("codex")) {

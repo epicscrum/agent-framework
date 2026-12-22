@@ -191,3 +191,12 @@ describe("Antigravity permission note", () => {
     expect(text).not.toContain("mcp(context7/*)");
   });
 });
+
+describe("Antigravity permission note with nothing to allow", () => {
+  it("mentions only workspace trust when every enabled provider is skipped", () => {
+    const text = renderDocsRules(["context7"], ["antigravity-cli"]);
+    expect(text).toContain("until the workspace is trusted.");
+    expect(text).not.toContain("allow  in");
+    expect(text).not.toContain("unattended");
+  });
+});

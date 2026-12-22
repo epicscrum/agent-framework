@@ -84,8 +84,11 @@ export function renderDocsRules(
       .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none") // Antigravity skips providers that need a header secret.
       .map((id) => `\`mcp(${DOCS_PROVIDERS[id].serverName}/*)\``)
       .join(", ");
+    // With no no-auth server enabled there is nothing to allow, so mention workspace trust only.
     lines.push(
-      `- Antigravity CLI ignores workspace MCP config until the workspace is trusted, and asks before running MCP tools by default. For unattended runs, allow ${allow} in its permissions.`
+      allow
+        ? `- Antigravity CLI ignores workspace MCP config until the workspace is trusted, and asks before running MCP tools by default. For unattended runs, allow ${allow} in its permissions.`
+        : "- Antigravity CLI ignores workspace MCP config until the workspace is trusted."
     );
   }
   if (harnesses.includes("codex")) {
