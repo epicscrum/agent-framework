@@ -6,3 +6,5 @@ export * from "./docs/detect.js";
 export * from "./docs/errors.js";
 export * from "./docs/harnesses.js";
 export * from "./docs/manifest.js";
+export * from "./docs/rules.js";
+export * from "./docs/provision.js";

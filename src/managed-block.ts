@@ -29,6 +29,17 @@ export function upsertManagedBlock(
   return `${trimmed}\n\n${block}\n`;
 }
 
+/** Removes the package's managed block, leaving all other content and spacing intact. */
+export function removeManagedBlock(existingContent: string, packageName: string): string {
+  const pattern = new RegExp(
+    `\\n*${escapeRegExp(`<!-- BEGIN ${packageName}`)}[^\\n]*-->[\\s\\S]*?${escapeRegExp(`<!-- END ${packageName} -->`)}\\n*`
+  );
+  if (!pattern.test(existingContent)) return existingContent;
+
+  const remaining = existingContent.replace(pattern, "\n\n").replace(/^\n+/, "").trimEnd();
+  return remaining === "" ? "" : `${remaining}\n`;
+}
+
 export function syncManagedBlockFile(
   filePath: string,
   packageName: string,

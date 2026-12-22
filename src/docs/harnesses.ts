@@ -56,6 +56,16 @@ export function resolveHarnessTargets(harnesses: readonly DocsHarnessId[]): Harn
   return [...byFile.entries()].map(([file, v]) => ({ file, format: v.format, harnesses: v.harnesses }));
 }
 
+/** The target for a known config file, used to clean up entries when a harness is later disabled. */
+export function targetForFile(file: string): HarnessTarget | undefined {
+  for (const id of DOCS_HARNESS_IDS) {
+    if (TARGET_BY_HARNESS[id].file === file) {
+      return { file, format: TARGET_BY_HARNESS[id].format, harnesses: [] };
+    }
+  }
+  return undefined;
+}
+
 export interface SkippedProvider {
   readonly provider: DocsProviderId;
   readonly reason: string;
