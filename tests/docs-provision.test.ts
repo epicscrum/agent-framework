@@ -10,6 +10,7 @@ import {
   provisionDocs,
   type DocsConfig,
 } from "../src/index";
+import { sha256Hex, stableStringify } from "../src/docs/fingerprint";
 
 const tempDirs: string[] = [];
 function makeProject(files: Record<string, string> = {}): string {
@@ -190,7 +191,7 @@ describe("provisionDocs", () => {
     const report = run(cwd, cfg({ providers: ["context7"], harnesses: ["claude-code", "antigravity-cli"] }));
     expect(report.warnings.join("\n")).toContain(".agents/mcp_config.json: context7 skipped");
     expect(json(cwd, ".mcp.json").mcpServers.context7.headers).toEqual({ CONTEXT7_API_KEY: "${CONTEXT7_API_KEY}" });
-    expect(Object.keys(json(cwd, ".agents/mcp_config.json").mcpServers)).toEqual(["claude-code-docs"]);
+    expect(has(cwd, ".agents/mcp_config.json")).toBe(false); // context7 is skipped and claude-code docs are Claude-only
     expect(report.hints.join("\n")).toContain("CONTEXT7_API_KEY");
   });
 
@@ -220,5 +221,69 @@ describe("Antigravity hint with nothing to allow", () => {
     const cwd = makeProject({});
     const report = run(cwd, cfg({ providers: ["gemini-api"], harnesses: ["antigravity-cli"], autoDetect: false }));
     expect(report.hints.join("\n")).toContain("allow mcp(geminiDocs/*) in its permissions");
+  });
+});
+
+describe("claude-code docs are scoped to Claude harnesses", () => {
+  const names = (cwd: string, file: string) => Object.keys(json(cwd, file).mcpServers).sort();
+
+  it("writes claude-code-docs to .mcp.json but not to Antigravity, Gemini CLI or Codex", () => {
+    const cwd = makeProject({});
+    run(cwd, cfg({ providers: ["gemini-api"], harnesses: ["claude-code", "antigravity-cli", "gemini-cli", "codex"] }));
+    expect(names(cwd, ".mcp.json")).toEqual(["claude-code-docs", "geminiDocs"]);
+    expect(names(cwd, ".agents/mcp_config.json")).toEqual(["geminiDocs"]);
+    expect(names(cwd, ".gemini/settings.json")).toEqual(["geminiDocs"]);
+    expect(read(cwd, ".codex/config.toml")).not.toContain("claude-code-docs");
+  });
+
+  it("does not add it for VS Code alone, but the shared .mcp.json keeps it when claude-code is also enabled", () => {
+    const vscodeOnly = makeProject({});
+    const report = run(vscodeOnly, cfg({ providers: ["claude-code", "gemini-api"], harnesses: ["vscode"], autoDetect: false }));
+    expect(names(vscodeOnly, ".mcp.json")).toEqual(["geminiDocs"]);
+    expect(report.warnings.join("\n")).toContain("claude-code docs are enabled but none of its harnesses (claude-code) are configured");
+    const both = makeProject({});
+    run(both, cfg({ providers: ["gemini-api"], harnesses: ["claude-code", "vscode"] }));
+    expect(names(both, ".mcp.json")).toEqual(["claude-code-docs", "geminiDocs"]);
+  });
+
+  it("warns and writes nothing when it is enabled by dependency but no Claude harness is configured", () => {
+    const cwd = makeProject({
+      "package.json": JSON.stringify({ dependencies: { "@anthropic-ai/claude-agent-sdk": "^1.0.0" } }),
+    });
+    const report = run(cwd, cfg({ harnesses: ["antigravity-cli"] }));
+    expect(report.providers).toEqual([]);
+    expect(report.warnings.join("\n")).toContain("claude-code docs are enabled but none of its harnesses (claude-code) are configured");
+    expect(has(cwd, ".agents/mcp_config.json")).toBe(false);
+    expect(has(cwd, DOCS_RULES_PATH)).toBe(false);
+  });
+
+  it("keeps the rules and Antigravity hint to servers each harness actually has", () => {
+    const cwd = makeProject({});
+    const report = run(cwd, cfg({ providers: ["gemini-api"], harnesses: ["claude-code", "antigravity-cli"] }));
+    const rules = read(cwd, DOCS_RULES_PATH);
+    expect(rules).toContain("`claude-code-docs`");
+    expect(rules).toContain("configured for Claude Code only");
+    expect(rules).toContain("`mcp(geminiDocs/*)`");
+    expect(rules).not.toContain("mcp(claude-code-docs/*)");
+    expect(report.hints.join("\n")).toContain("allow mcp(geminiDocs/*) in its permissions");
+    expect(report.hints.join("\n")).not.toContain("mcp(claude-code-docs/*)");
+  });
+
+  it("removes a claude-code-docs entry an earlier version wrote into a non-Claude file", () => {
+    const cwd = makeProject({});
+    const docs = cfg({ providers: ["gemini-api"], harnesses: ["claude-code", "antigravity-cli"] });
+    run(cwd, docs);
+    // Reproduce the 1.1.0 state: claude-code-docs written to the Antigravity file and recorded as ours.
+    const legacy = { serverUrl: "https://code.claude.com/docs/mcp" };
+    const file = json(cwd, ".agents/mcp_config.json");
+    file.mcpServers["claude-code-docs"] = legacy;
+    writeFileSync(join(cwd, ".agents/mcp_config.json"), JSON.stringify(file, null, 2) + "\n", "utf8");
+    const manifest = json(cwd, SYNC_MANIFEST_PATH);
+    manifest["agent-framework"].mcp[".agents/mcp_config.json"]["claude-code-docs"] = sha256Hex(stableStringify(legacy));
+    writeFileSync(join(cwd, SYNC_MANIFEST_PATH), JSON.stringify(manifest, null, 2) + "\n", "utf8");
+
+    run(cwd, docs);
+    expect(names(cwd, ".agents/mcp_config.json")).toEqual(["geminiDocs"]);
+    expect(names(cwd, ".mcp.json")).toEqual(["claude-code-docs", "geminiDocs"]);
   });
 });

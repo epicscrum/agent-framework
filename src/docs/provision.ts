@@ -19,7 +19,7 @@ import {
   type McpOwnership,
   type SyncManifest,
 } from "./manifest.js";
-import { DOCS_PROVIDERS, type DocsHarnessId, type DocsProviderId } from "./providers.js";
+import { DOCS_PROVIDERS, providerAppliesTo, type DocsHarnessId, type DocsProviderId } from "./providers.js";
 import {
   DOCS_RULES_PATH,
   docsAgentsLines,
@@ -98,8 +98,11 @@ export interface DocsProvisionPlan {
 export function planDocsProvision(options: ProvisionOptions): DocsProvisionPlan {
   const { cwd, docs, version, force = false } = options;
 
-  const providers = resolveDocsProviders(docs, readProjectDependencies(cwd));
+  const resolved = resolveDocsProviders(docs, readProjectDependencies(cwd));
   const targets = docs ? resolveHarnessTargets(docs.harnesses) : [];
+  const enabledHarnesses = docs?.harnesses ?? [];
+  // A provider scoped to other harnesses (the Claude Code docs) has nowhere to go here.
+  const providers = resolved.filter((id) => providerAppliesTo(id, enabledHarnesses));
   // Servers are only useful when at least one harness will load them.
   const active = providers.length > 0 && targets.length > 0;
   const wanted = active ? providers : [];
@@ -115,7 +118,8 @@ export function planDocsProvision(options: ProvisionOptions): DocsProvisionPlan 
 
   for (const target of targets) {
     handled.add(target.file);
-    const built = buildServerEntries(target.format, wanted);
+    const forTarget = wanted.filter((id) => providerAppliesTo(id, target.harnesses));
+    const built = buildServerEntries(target.format, forTarget);
     const result = applyHarnessTarget(target, readTextOrNull(resolve(cwd, target.file)), built.entries, {
       previous: previous[target.file],
       force,
@@ -156,6 +160,13 @@ export function planDocsProvision(options: ProvisionOptions): DocsProvisionPlan 
   const rulesText = active ? renderDocsRules(providers, harnesses) : null;
   const rulesDiffer = readTextOrNull(resolve(cwd, DOCS_RULES_PATH)) !== rulesText;
 
+  for (const id of resolved) {
+    if (providers.includes(id) || targets.length === 0) continue;
+    const scope = DOCS_PROVIDERS[id].onlyHarnesses ?? [];
+    warnings.push(
+      `${id} docs are enabled but none of its harnesses (${scope.join(", ")}) are configured, so ${DOCS_PROVIDERS[id].serverName} was not written.`
+    );
+  }
   if (docs && providers.length > 0 && targets.length === 0) {
     hints.push('docs.harnesses is empty, so no MCP config was written. Add harnesses, for example "claude-code" or "antigravity-cli".');
   }
@@ -223,7 +234,7 @@ function buildHints(providers: readonly DocsProviderId[], harnesses: readonly st
   }
   if (harnesses.includes("antigravity-cli")) {
     const allow = providers
-      .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none")
+      .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none" && providerAppliesTo(id, ["antigravity-cli"]))
       .map((id) => `mcp(${DOCS_PROVIDERS[id].serverName}/*)`)
       .join(", ");
     hints.push(

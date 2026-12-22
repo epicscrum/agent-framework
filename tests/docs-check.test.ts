@@ -53,7 +53,7 @@ describe("checkDocsMcp", () => {
     const cwd = syncedProject(cfg({ harnesses: ["claude-code", "antigravity-cli"] }));
     const result = checkDocsMcp(cwd);
     expect(result).toMatchObject({ name: "docs_mcp", ok: true });
-    expect(result?.details).toBe("4 docs MCP entries in sync across 2 files");
+    expect(result?.details).toBe("3 docs MCP entries in sync across 2 files");
   });
 
   it("does not treat a managed-block version bump as drift", () => {

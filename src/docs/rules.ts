@@ -1,6 +1,7 @@
 import { removeManagedBlock, upsertManagedBlock } from "../managed-block.js";
 import {
   DOCS_PROVIDERS,
+  providerAppliesTo,
   type DocsHarnessId,
   type DocsProviderId,
 } from "./providers.js";
@@ -39,6 +40,7 @@ const SECTIONS: Readonly<Record<DocsProviderId, readonly string[]>> = {
     "## Claude Code and the Agent SDK (`claude-code-docs`)",
     "",
     "- Before changing Claude Code configuration (hooks, skills, subagents, settings, MCP servers, permissions) or writing Agent SDK code, search this server and read the relevant page.",
+    "- This server is configured for Claude Code only. If you are a different agent and do not have it, use the documentation already in this repository.",
   ],
   context7: [
     "## Third-party libraries (`context7`)",
@@ -81,7 +83,8 @@ export function renderDocsRules(
   }
   if (harnesses.includes("antigravity-cli")) {
     const allow = providers
-      .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none") // Antigravity skips providers that need a header secret.
+      // Antigravity skips providers that need a header secret, and providers scoped to other harnesses.
+      .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none" && providerAppliesTo(id, ["antigravity-cli"]))
       .map((id) => `\`mcp(${DOCS_PROVIDERS[id].serverName}/*)\``)
       .join(", ");
     // With no no-auth server enabled there is nothing to allow, so mention workspace trust only.

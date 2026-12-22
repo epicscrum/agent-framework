@@ -45,6 +45,11 @@ export interface DocsProvider {
   };
   /** Harness that switches this provider on whenever that harness is enabled. */
   readonly enabledByHarness?: DocsHarnessId;
+  /**
+   * When set, the server is written only to these harnesses. It is useless to other agents, so
+   * it is not added to their configs. Unset means every enabled harness gets it.
+   */
+  readonly onlyHarnesses?: readonly DocsHarnessId[];
 }
 
 const PROVIDERS: Record<DocsProviderId, DocsProvider> = {
@@ -65,6 +70,7 @@ const PROVIDERS: Record<DocsProviderId, DocsProvider> = {
     // The Agent SDK documentation is hosted with Claude Code, not on platform.claude.com.
     detect: { npm: ["@anthropic-ai/claude-agent-sdk"], python: ["claude-agent-sdk"] },
     enabledByHarness: "claude-code",
+    onlyHarnesses: ["claude-code"],
   },
   "claude-platform": {
     id: "claude-platform",
@@ -90,11 +96,18 @@ for (const provider of Object.values(PROVIDERS)) {
   Object.freeze(provider.detect.python);
   Object.freeze(provider.detect);
   Object.freeze(provider.auth);
+  if (provider.onlyHarnesses) Object.freeze(provider.onlyHarnesses);
   Object.freeze(provider);
 }
 
 export const DOCS_PROVIDERS: Readonly<Record<DocsProviderId, DocsProvider>> =
   Object.freeze(PROVIDERS);
+
+/** True when `id` is written to at least one of `harnesses` (a provider with no scope goes to all). */
+export function providerAppliesTo(id: DocsProviderId, harnesses: readonly DocsHarnessId[]): boolean {
+  const scope = DOCS_PROVIDERS[id].onlyHarnesses;
+  return scope === undefined || scope.some((harness) => harnesses.includes(harness));
+}
 
 export function getDocsProvider(id: DocsProviderId): DocsProvider {
   return DOCS_PROVIDERS[id];

@@ -52,7 +52,7 @@ Endpoints come from a built-in allowlist. Config selects providers by ID and can
 | `claude-code` | Claude Code and the Agent SDK | `https://code.claude.com/docs/mcp` | the `claude-code` harness is enabled, or `autoDetect` finds the Agent SDK |
 | `context7` | Third-party libraries | `https://mcp.context7.com/mcp` | listed in `providers` (never automatic) |
 
-Every enabled provider is written to every enabled harness. `context7` needs `CONTEXT7_API_KEY` in your environment.
+Every enabled provider is written to every enabled harness, except `claude-code`, which is written only to the `claude-code` harness (including the shared `.mcp.json`). Other agents cannot use it, so Antigravity CLI, Gemini CLI and Codex never get it. If it is enabled but no `claude-code` harness is configured (for example the Agent SDK is detected in a repo that only uses Antigravity), `sync` warns and writes nothing for it. `sync` also removes a `claude-code-docs` entry that version 1.1.0 wrote into a non-Claude file, provided you have not edited it. `context7` needs `CONTEXT7_API_KEY` in your environment.
 
 ### Harnesses and the files written
 
