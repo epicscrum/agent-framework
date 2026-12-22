@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimTask, readReport } from "../src/claims";
 import { defaultConfig, serializeConfig } from "../src/config";
 import type { TaskPacket, ValidationReport } from "../src/schemas";
-import { writeHandoff, writePacket } from "../src/tasks";
+import { writeHandoff, writePacket, writeVerdict } from "../src/tasks";
 import {
   ValidateError,
   canonicalJson,
@@ -118,6 +118,24 @@ describe("validateTask: blast radius and mode", () => {
     const report = run(f);
     expect(report.ok).toBe(false);
     expect(status(report, "scope")?.details).toContain("docs/notes.md");
+  });
+
+  describe.each([
+    ["committed on the branch", (f: GitFixture) => { f.write("docs/out.md"); f.commit("out of scope"); }],
+    ["staged", (f: GitFixture) => { f.write("docs/out.md"); f.git("add", "docs/out.md"); }],
+    ["untracked", (f: GitFixture) => { f.write("docs/out.md"); }],
+    ["modified, unstaged", (f: GitFixture) => { f.write("README.md", "changed\n"); }],
+    ["deleted", (f: GitFixture) => { rmSync(join(f.dir, "README.md")); }],
+    ["renamed from out of scope into scope", (f: GitFixture) => { f.git("mv", "README.md", "src/readme.md"); }],
+  ])("out-of-scope change: %s", (_name, change) => {
+    it("fails the scope check", () => {
+      const f = repo();
+      claim(f, submit(f));
+      change(f);
+      const report = run(f);
+      expect(report.ok).toBe(false);
+      expect(status(report, "scope")?.status).toBe("failed");
+    });
   });
 
   it("fails a forbidden touch even when allowed_files would permit it", () => {
@@ -300,6 +318,15 @@ describe("validateTask: claims, handoffs, roles and CI", () => {
     expect(report.ok).toBe(false);
   });
 
+  it("fails an expired lease and tells the builder to claim again", () => {
+    const f = repo();
+    claim(f, submit(f));
+    const later = new Date(NOW.getTime() + 2 * 60 * 60_000);
+    const report = run(f, { now: later });
+    expect(status(report, "live_claim")?.status).toBe("failed");
+    expect(status(report, "live_claim")?.details).toContain("lease expired");
+  });
+
   it("fails when another agent holds the claim", () => {
     const f = repo();
     const packet = submit(f);
@@ -368,6 +395,14 @@ describe("validateTask: finding the task", () => {
     const f = repo();
     f.write(".agents/DISPATCH.json", "{}\n");
     expect(() => validateTask({ cwd: f.dir, actor: BUILDER, runner: passing })).toThrow(/migrate/);
+  });
+
+  it("ignores packets whose task already has a final verdict", () => {
+    const f = repo();
+    writePacket(f.dir, makePacket(f, { task_id: "DONE" }));
+    writeVerdict(f.dir, { task_id: "DONE", reviewer: REVIEWER, head_sha: f.baseSha, validation_report_hash: "0".repeat(64), decision: "COMPLETED", notes: "" });
+    submit(f, { task_id: "T1" });
+    expect(validateTask({ cwd: f.dir, actor: BUILDER, runner: passing, ci: true }).report.task_id).toBe("T1");
   });
 
   it("asks for --task when several packets exist", () => {

@@ -27,6 +27,7 @@ import {
   packetRelPath,
   readHandoff,
   readPacket,
+  readVerdict,
   readWaivers,
   waiverCovers,
 } from "./tasks.js";
@@ -110,7 +111,15 @@ const frozenView = (packet: TaskPacket): unknown => ({
 
 function resolveTaskId(cwd: string, requested: string | undefined): string {
   if (requested !== undefined) return requested;
-  const ids = listPacketIds(cwd);
+  // Packets of finished tasks stay in the repo; only open ones can be "the" task.
+  const ids = listPacketIds(cwd).filter((id) => {
+    try {
+      const verdict = readVerdict(cwd, id);
+      return verdict === null || verdict.decision === "REVISE_REQUESTED";
+    } catch {
+      return true;
+    }
+  });
   if (ids.length === 1) return ids[0] as string;
   if (ids.length === 0) {
     const legacy = existsSync(resolve(cwd, ".agents", "DISPATCH.json"));

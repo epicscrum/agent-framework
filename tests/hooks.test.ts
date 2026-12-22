@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claimPath, claimTask } from "../src/claims";
+import { claimPath, claimTask, transitionClaim } from "../src/claims";
 import { defaultConfig, serializeConfig } from "../src/config";
 import { getFileOwnership } from "../src/docs/manifest";
 import { readSyncManifest } from "../src/docs/manifest";
@@ -285,6 +285,38 @@ describe("git hook mode", () => {
     onMain.write("src/a.ts");
     onMain.git("add", "src/a.ts");
     expect(runGuard(onMain, null, { args: ["--git", "pre-commit"] }).stderr).toMatch(/protected branch main/);
+  });
+
+  it("pre-commit lets a builder commit its own new solo packet once, but not change it afterwards", () => {
+    const f = setup();
+    f.write("src/a.ts");
+    f.git("add", "src/a.ts", ".agents/a2a/tasks/T1.json");
+    expect(runGuard(f, null, { args: ["--git", "pre-commit"] }).code).toBe(0);
+    f.git("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "work and packet");
+
+    writePacket(f.dir, packetFor(f, { allowed_files: ["**"] }));
+    f.git("add", ".agents/a2a/tasks/T1.json");
+    const result = runGuard(f, null, { args: ["--git", "pre-commit"] });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("T1.json");
+  });
+
+  it("pre-commit lets a builder commit only its own handoff once the task is READY_FOR_AUDIT", () => {
+    const f = setup();
+    transitionClaim({ cwd: f.dir, config, taskId: "T1", to: "READY_FOR_AUDIT", actor: "claude-code", context: { handoff_current: true } });
+    f.write(".agents/a2a/artifacts/T1/handoff.json", "{}\n");
+    f.git("add", ".agents/a2a/artifacts/T1/handoff.json");
+    expect(runGuard(f, null, { args: ["--git", "pre-commit"] }).code).toBe(0);
+
+    f.write("src/more.ts");
+    f.git("add", "src/more.ts");
+    expect(runGuard(f, null, { args: ["--git", "pre-commit"] }).code).toBe(2);
+  });
+
+  it("pre-commit does not let a builder commit a non-solo packet", () => {
+    const f = setup({ over: { mode: "dual-simple" } });
+    f.git("add", ".agents/a2a/tasks/T1.json");
+    expect(runGuard(f, null, { args: ["--git", "pre-commit"] }).code).toBe(2);
   });
 
   it("pre-commit lets an orchestrator or human commit anything", () => {

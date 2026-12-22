@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { relative } from "node:path";
 import { checkDocsEndpoints } from "./docs/check.js";
 import { DOCS_HARNESS_IDS, DOCS_PROVIDER_IDS } from "./docs/providers.js";
 import type { ProvisionReport } from "./docs/provision.js";
@@ -162,7 +163,7 @@ async function main(): Promise<void> {
     const summary = flagValue(rest, "summary");
     if (!taskId || !summary) fail('handoff needs <taskId> and --summary="<text>"');
     const result = createHandoff({ cwd, taskId, actor, summary });
-    console.log(`✅ ${taskId} is READY_FOR_AUDIT at ${result.head.slice(0, 8)} (${result.path})`);
+    console.log(`✅ ${taskId} is READY_FOR_AUDIT at ${result.head.slice(0, 8)}. Commit ${relative(cwd, result.path).split("\\").join("/")}.`);
     return;
   }
 
@@ -179,7 +180,7 @@ async function main(): Promise<void> {
       notes: flagValue(rest, "notes") ?? "",
       ...(report === undefined ? {} : { reportFile: report }),
     });
-    console.log(`✅ ${taskId}: ${result.verdict.decision} (${result.path})`);
+    console.log(`✅ ${taskId}: ${result.verdict.decision}. Commit ${relative(cwd, result.path).split("\\").join("/")}.`);
     return;
   }
 

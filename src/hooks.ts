@@ -93,6 +93,23 @@ function activePackets(root, actor) {
   return found;
 }
 
+function auditHandoffPaths(root, actor) {
+  const dir = join(commonDir(root), "agent-claims");
+  const paths = [];
+  if (!actor || !existsSync(dir)) return paths;
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    let claim;
+    try {
+      claim = JSON.parse(readFileSync(join(dir, name), "utf8"));
+    } catch (error) {
+      continue;
+    }
+    if (claim.state === "READY_FOR_AUDIT" && claim.claimed_by === actor) paths.push(".agents/a2a/artifacts/" + claim.task_id + "/handoff.json");
+  }
+  return paths;
+}
+
 function allowedBy(rel, packets) {
   for (const entry of packets) {
     if (matchesGlob(rel, ".agents/a2a/artifacts/" + entry.id + "/**", { dot: true })) return entry.id;
@@ -166,11 +183,19 @@ function gitHook(root, config, actor, name, stdinText) {
     if (config.protected_branches.indexOf(branch) >= 0) fail("committing directly on protected branch " + branch + " is not allowed. Work on a feature branch.");
     const out = sh(["diff", "--cached", "--name-only", "-z", "--no-renames"], root);
     if (out === null) fail("could not read the staged files (failing closed).");
-    const files = out.split("\0").filter(Boolean);
+    // After the handoff command the claim is READY_FOR_AUDIT, but the builder still has to commit that one file.
+    const handoffs = auditHandoffPaths(root, actor);
+    const files = out.split("\0").filter(Boolean).filter(function (file) { return handoffs.indexOf(file) < 0; });
     if (files.length === 0) return;
     const packets = activePackets(root, actor);
     if (packets.length === 0) fail("no live claim for these staged changes. " + HELP);
-    const bad = files.filter(function (file) { return alwaysProtected(file) || allowedBy(file, packets) === null; });
+    // A builder's own solo packet may be committed once, when it is first added. Changing one that is already committed is tampering.
+    const ownNewPacket = function (file) {
+      return packets.some(function (entry) {
+        return entry.packet.mode === "solo" && file === ".agents/a2a/tasks/" + entry.id + ".json" && sh(["cat-file", "-e", "HEAD:" + file], root) === null;
+      });
+    };
+    const bad = files.filter(function (file) { return !ownNewPacket(file) && (alwaysProtected(file) || allowedBy(file, packets) === null); });
     if (bad.length > 0) fail("staged files are outside your claimed task: " + bad.join(", "));
     return;
   }

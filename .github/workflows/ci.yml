@@ -25,11 +25,12 @@ jobs:
       # Loads the ESM and CJS builds and parses a schema through each.
       - run: npm run smoke
       - run: npm pack --dry-run
-      # The peer range is `zod >=3.25.1 <5`. Prove both ends: the floor, and the newest 4.x.
-      - name: Zod compatibility (3.25.1 floor and latest 4.x)
+      # The peer range is `zod >=3.25.28 <5`. Prove both ends: the floor, and the newest 4.x.
+      # 3.25.28 is the first release that ships a physical zod/v4 folder, which the CJS build (node10 resolution) needs.
+      - name: Zod compatibility (3.25.28 floor and latest 4.x)
         run: |
           set -e
-          for spec in "3.25.1" "4"; do
+          for spec in "3.25.28" "4"; do
             npm install --no-save --no-audit --no-fund "zod@${spec}"
             echo "zod $(node -p "require('zod/package.json').version")"
             npm run typecheck
