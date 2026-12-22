@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOCS_HARNESS_IDS, DOCS_PROVIDER_IDS } from "./docs/providers.js";
 
 export const TOPOLOGY_IDS = [
   "human-only",
@@ -14,8 +15,27 @@ export type TopologyId = (typeof TOPOLOGY_IDS)[number];
 
 export const TopologyIdSchema = z.enum(TOPOLOGY_IDS);
 
+export const DocsProviderIdSchema = z.enum(DOCS_PROVIDER_IDS);
+export const DocsHarnessIdSchema = z.enum(DOCS_HARNESS_IDS);
+
+/**
+ * Optional live-documentation MCP provisioning (EPIC-AF-005).
+ * Strict on purpose: only registry provider IDs are accepted, so a config can
+ * never inject its own endpoint URL.
+ */
+export const DocsConfigSchema = z
+  .object({
+    providers: z.array(DocsProviderIdSchema).default([]),
+    harnesses: z.array(DocsHarnessIdSchema).default([]),
+    autoDetect: z.boolean().default(true),
+  })
+  .strict();
+
+export type DocsConfig = z.infer<typeof DocsConfigSchema>;
+
 export const AgentFrameworkConfigSchema = z.object({
   topology: TopologyIdSchema,
+  docs: DocsConfigSchema.optional(),
   roles: z.object({
     architect: z.string().min(1),
     builder: z.string().min(1),
