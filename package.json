@@ -1,6 +1,6 @@
 {
   "name": "@epicscrum/agent-framework",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Environment-agnostic backlog, 7-topology workflow orchestration, Managed-Block sync, and binary loop validation for @epicscrum/* apps.",
   "type": "module",
   "sideEffects": false,
