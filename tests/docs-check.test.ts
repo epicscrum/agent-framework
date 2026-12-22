@@ -252,3 +252,35 @@ describe("no secrets on disk", () => {
     }
   });
 });
+
+describe("invalid config is not silent (review fixes)", () => {
+  it("fails when the docs section is invalid", () => {
+    const cwd = makeProject({ "package.json": GEMINI_DEPS });
+    write(cwd, "agent-framework.config.json", JSON.stringify({ ...TOPOLOGY_PRESETS["dual-agent-loop"], docs: { harnesses: ["cursor"] } }));
+    const result = checkDocsMcp(cwd);
+    expect(result).toMatchObject({ name: "docs_mcp", ok: false });
+    expect(result?.details).toContain("invalid docs section");
+    expect(result?.details).toContain("docs.harnesses");
+  });
+
+  it("does not add a failure to a repo that never opted in, even if other config fields are wrong", () => {
+    const cwd = makeProject({});
+    write(cwd, "agent-framework.config.json", JSON.stringify({ topology: "nonsense" }));
+    expect(checkDocsMcp(cwd)).toBeNull();
+  });
+
+  it("fails on unparseable JSON only when this package owns entries", () => {
+    const cwd = syncedProject(cfg({ harnesses: ["claude-code"] }));
+    write(cwd, "agent-framework.config.json", "{ not json");
+    expect(checkDocsMcp(cwd)).toMatchObject({ ok: false });
+    const clean = makeProject({});
+    write(clean, "agent-framework.config.json", "{ not json");
+    expect(checkDocsMcp(clean)).toBeNull();
+  });
+
+  it("probes no endpoints for an invalid config", async () => {
+    const cwd = makeProject({});
+    write(cwd, "agent-framework.config.json", JSON.stringify({ docs: { providers: ["nope"] } }));
+    expect(await checkDocsEndpoints(cwd)).toEqual([]);
+  });
+});

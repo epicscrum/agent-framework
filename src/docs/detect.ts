@@ -10,7 +10,7 @@ import {
 export interface ProjectDependencies {
   /** npm package names from every dependency block of `package.json`. */
   readonly npm: ReadonlySet<string>;
-  /** Raw text of `requirements*.txt` and `pyproject.toml`, scanned for whole-name matches. */
+  /** Python requirement names from `requirements*.txt` and `pyproject.toml`, normalised, one per line. */
   readonly pythonText: string;
 }
 
@@ -54,15 +54,82 @@ function readNpmDependencies(cwd: string): Set<string> {
   return names;
 }
 
-function readPythonText(cwd: string): string {
-  const parts: string[] = [];
-  if (existsSync(cwd)) {
-    for (const entry of readdirSync(cwd)) {
-      if (/^requirements.*\.txt$/i.test(entry)) parts.push(readText(join(cwd, entry)));
+/** Drops a trailing `# comment`, leaving any `#` inside quotes alone. */
+function stripComment(line: string): string {
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote && line[i - 1] !== "\\") quote = undefined;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
+const normaliseName = (name: string): string => name.toLowerCase().replace(/_/g, "-");
+
+/**
+ * Name of a PEP 508 requirement such as `anthropic[bedrock]>=0.40; python_version>'3.9'`.
+ * Returns `undefined` for prose (`Replaces anthropic`) and for text that is not a requirement.
+ * Extras are dropped, so `mypkg[anthropic]` is `mypkg`, not `anthropic`.
+ */
+function requirementName(candidate: string): string | undefined {
+  const match = /^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*(.*)$/.exec(candidate);
+  if (!match) return undefined;
+  const rest = match[2];
+  if (rest !== "" && !/^[<>=!~;@(,]/.test(rest)) return undefined;
+  return normaliseName(match[1]);
+}
+
+function namesFromRequirementsTxt(text: string): string[] {
+  const names: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = stripComment(raw).trim();
+    if (line === "" || line.startsWith("-")) continue; // blank, or an option such as -r other.txt
+    const name = requirementName(line);
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/** pyproject keys whose values are prose or metadata, never dependency lists. */
+const PYPROJECT_METADATA_KEY =
+  /^\s*(name|description|summary|readme|license|keywords|authors|maintainers|classifiers|requires-python|python|version|homepage|repository|documentation)\s*=/i;
+
+function namesFromPyproject(text: string): string[] {
+  const names: string[] = [];
+  let section = "";
+  for (const raw of text.split(/\r?\n/)) {
+    const line = stripComment(raw);
+    const header = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*$/.exec(line);
+    if (header) {
+      section = header[1];
+      continue;
+    }
+    if (PYPROJECT_METADATA_KEY.test(line)) continue;
+    for (const match of line.matchAll(/"([^"\\]*)"|'([^'\\]*)'/g)) {
+      const name = requirementName(match[1] ?? match[2] ?? "");
+      if (name) names.push(name);
+    }
+    if (/dependencies/i.test(section)) {
+      // Poetry style: `anthropic = "^0.40"` under a dependencies table.
+      const key = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(line);
+      if (key) names.push(normaliseName(key[1]));
     }
   }
-  parts.push(readText(join(cwd, "pyproject.toml")));
-  return parts.join("\n");
+  return names;
+}
+
+function readPythonText(cwd: string): string {
+  const names: string[] = [];
+  if (existsSync(cwd)) {
+    for (const entry of readdirSync(cwd)) {
+      if (/^requirements.*\.txt$/i.test(entry)) names.push(...namesFromRequirementsTxt(readText(join(cwd, entry))));
+    }
+  }
+  names.push(...namesFromPyproject(readText(join(cwd, "pyproject.toml"))));
+  return names.join("\n");
 }
 
 export function readProjectDependencies(cwd: string): ProjectDependencies {

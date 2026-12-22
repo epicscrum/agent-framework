@@ -13,7 +13,7 @@ export const CODEX_BEGIN_MARKER = "# BEGIN @epicscrum/agent-framework (managed â
 export const CODEX_END_MARKER = "# END @epicscrum/agent-framework";
 
 const TABLE_NAME = String.raw`(?:"([^"]+)"|([A-Za-z0-9_-]+))`;
-const OWN_TABLE_HEADER = new RegExp(String.raw`^\[mcp_servers\.${TABLE_NAME}\]\s*$`);
+const OWN_TABLE_HEADER = new RegExp(String.raw`^\[mcp_servers\.${TABLE_NAME}\]\s*(?:#.*)?$`);
 const ANY_TABLE_HEADER = new RegExp(String.raw`^\s*\[\s*mcp_servers\.${TABLE_NAME}\s*[\].]`);
 
 const tomlKey = (key: string): string => (/^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key));

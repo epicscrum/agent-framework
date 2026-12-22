@@ -61,7 +61,9 @@ export function planChanges(input: {
       plan.set.push(name);
       plan.owned[name] = wantHash;
     } else if (cur === want) {
-      plan.owned[name] = wantHash; // Already correct: adopt without touching the file.
+      // Already correct. Only keep owning it if we wrote it before. An identical entry the user already
+      // had stays theirs, so disabling docs later can never delete it.
+      if (previous[name] !== undefined) plan.owned[name] = wantHash;
     } else {
       const prev = previous[name];
       if (force || (prev !== undefined && prev === sha256Hex(cur))) {

@@ -188,3 +188,30 @@ describe("resolveDocsProviders", () => {
     expect(resolveDocsProviders(docs, geminiDeps)).toEqual(["gemini-api", "claude-code", "context7"]);
   });
 });
+
+describe("Python requirement detection reads names only (review fixes)", () => {
+  const detect = (files: Record<string, string>) => detectDocsProviders(readProjectDependencies(makeProject(files)));
+
+  it("ignores comments and prose that merely mention a package", () => {
+    expect(detect({ "requirements.txt": "# migrated off google-genai\nrequests==2.0\n" })).toEqual([]);
+    expect(detect({ "pyproject.toml": '[project]\ndescription = "Replaces anthropic wrappers"\n' })).toEqual([]);
+  });
+
+  it("does not take an extra for a dependency: mypkg[anthropic] is mypkg", () => {
+    expect(detect({ "requirements.txt": "mypkg[anthropic]>=1\n" })).toEqual([]);
+  });
+
+  it("skips options and URLs", () => {
+    expect(detect({ "requirements.txt": "-r base.txt\n--index-url https://x/anthropic/simple\n" })).toEqual([]);
+  });
+
+  it("still detects real requirements, with extras, markers and underscores", () => {
+    expect(detect({ "requirements.txt": "anthropic[bedrock]>=0.40 ; python_version > '3.9'\n" })).toEqual(["claude-platform"]);
+    expect(detect({ "requirements.txt": "google_genai==1.0\n" })).toEqual(["gemini-api"]);
+  });
+
+  it("detects pyproject PEP 621 and poetry dependencies", () => {
+    expect(detect({ "pyproject.toml": '[project]\ndependencies = [\n  "google-genai>=1", # sdk\n]\n' })).toEqual(["gemini-api"]);
+    expect(detect({ "pyproject.toml": '[tool.poetry.dependencies]\npython = "^3.11"\nanthropic = "^0.40"\n' })).toEqual(["claude-platform"]);
+  });
+});

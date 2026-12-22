@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { AgentFrameworkConfigSchema, type DocsConfig } from "../schemas.js";
+import { DocsConfigSchema, type DocsConfig } from "../schemas.js";
 import type { GateCheckResult } from "../validator.js";
 import { readProjectDependencies, resolveDocsProviders } from "./detect.js";
 import { DocsConfigError } from "./errors.js";
@@ -12,15 +12,34 @@ const CHECK_NAME = "docs_mcp";
 const SYNC_HINT = "Run `npx @epicscrum/agent-framework sync`.";
 const CONFIG_FILE = "agent-framework.config.json";
 
-/** The `docs` section of the repo's config, or `undefined` when absent or when the config cannot be read. */
-function readDocsConfig(cwd: string): DocsConfig | undefined {
+type DocsConfigRead =
+  | { readonly state: "absent" } // no config file
+  | { readonly state: "unreadable" } // the config file is not valid JSON
+  | { readonly state: "invalid"; readonly message: string } // a `docs` section exists but is rejected
+  | { readonly state: "ok"; readonly docs: DocsConfig | undefined };
+
+/**
+ * Reads only the `docs` section, so unrelated problems elsewhere in the config never add a failing
+ * check to a repo that has not opted in to docs MCP provisioning.
+ */
+function readDocsConfig(cwd: string): DocsConfigRead {
   const path = resolve(cwd, CONFIG_FILE);
-  if (!existsSync(path)) return undefined;
+  if (!existsSync(path)) return { state: "absent" };
+
+  let raw: unknown;
   try {
-    return AgentFrameworkConfigSchema.parse(JSON.parse(readFileSync(path, "utf8"))).docs;
+    raw = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    return undefined; // An invalid config is reported by `sync`; it is not this check's concern.
+    return { state: "unreadable" };
   }
+  const section = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).docs : undefined;
+  if (section === undefined) return { state: "ok", docs: undefined };
+
+  const parsed = DocsConfigSchema.safeParse(section);
+  if (parsed.success) return { state: "ok", docs: parsed.data };
+  const issue = parsed.error.issues[0];
+  const where = ["docs", ...(issue?.path ?? [])].join(".");
+  return { state: "invalid", message: `${where}: ${issue?.message ?? "invalid value"}` };
 }
 
 /**
@@ -29,11 +48,26 @@ function readDocsConfig(cwd: string): DocsConfig | undefined {
  * in, so existing gates are unchanged for them.
  */
 export function checkDocsMcp(cwd: string): GateCheckResult | null {
-  const docs = readDocsConfig(cwd);
+  const config = readDocsConfig(cwd);
+  if (config.state === "invalid") {
+    return {
+      name: CHECK_NAME,
+      ok: false,
+      details: `${CONFIG_FILE} has an invalid docs section (${config.message}). Fix it, then run \`npx @epicscrum/agent-framework sync\`.`,
+    };
+  }
+  const docs = config.state === "ok" ? config.docs : undefined;
 
   try {
     const owned = getMcpOwnership(readSyncManifest(cwd));
     const hasOwned = Object.values(owned).some((names) => Object.keys(names).length > 0);
+    if (config.state === "unreadable" && hasOwned) {
+      return {
+        name: CHECK_NAME,
+        ok: false,
+        details: `${CONFIG_FILE} is not valid JSON, so the docs MCP entries it manages cannot be checked. Fix the file, then run \`npx @epicscrum/agent-framework sync\`.`,
+      };
+    }
     if (!docs && !hasOwned) return null;
 
     // The version only stamps managed-block headers, which this check ignores.
@@ -88,7 +122,9 @@ export async function checkDocsEndpoints(
   options: EndpointCheckOptions = {}
 ): Promise<GateCheckResult[]> {
   const { fetchImpl = fetch, timeoutMs = 5000, env = process.env } = options;
-  const docs = readDocsConfig(cwd);
+  const config = readDocsConfig(cwd);
+  // An invalid or unreadable config is already reported, as a failure, by checkDocsMcp in the same run.
+  const docs = config.state === "ok" ? config.docs : undefined;
   if (!docs || docs.harnesses.length === 0) return [];
 
   const results: GateCheckResult[] = [];

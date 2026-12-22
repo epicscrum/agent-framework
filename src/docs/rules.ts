@@ -80,7 +80,13 @@ export function renderDocsRules(
     );
   }
   if (harnesses.includes("antigravity-cli")) {
-    lines.push("- Antigravity CLI ignores workspace MCP config until the workspace is trusted.");
+    const allow = providers
+      .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none") // Antigravity skips providers that need a header secret.
+      .map((id) => `\`mcp(${DOCS_PROVIDERS[id].serverName}/*)\``)
+      .join(", ");
+    lines.push(
+      `- Antigravity CLI ignores workspace MCP config until the workspace is trusted, and asks before running MCP tools by default. For unattended runs, allow ${allow} in its permissions.`
+    );
   }
   if (harnesses.includes("codex")) {
     lines.push("- Codex loads project `.codex/config.toml` only for trusted projects.");

@@ -13,7 +13,8 @@ export function upsertManagedBlock(
   const beginPrefix = `<!-- BEGIN ${packageName}`;
   const beginTag = `<!-- BEGIN ${packageName} v${version} (managed — do not edit) -->`;
   const endTag = `<!-- END ${packageName} -->`;
-  const block = [beginTag, ...bodyLines, endTag].join("\n");
+  const eol = existingContent.includes("\r\n") ? "\r\n" : "\n";
+  const block = [beginTag, ...bodyLines, endTag].join(eol);
 
   const pattern = new RegExp(
     `${escapeRegExp(beginPrefix)}[^\\n]*-->[\\s\\S]*?${escapeRegExp(endTag)}`,
@@ -21,23 +22,27 @@ export function upsertManagedBlock(
   );
 
   if (pattern.test(existingContent)) {
-    return existingContent.replace(pattern, block);
+    return existingContent.replace(pattern, () => block);
   }
 
   const trimmed = existingContent.trimEnd();
-  if (!trimmed) return `${block}\n`;
-  return `${trimmed}\n\n${block}\n`;
+  if (!trimmed) return `${block}${eol}`;
+  return `${trimmed}${eol}${eol}${block}${eol}`;
 }
 
 /** Removes the package's managed block, leaving all other content and spacing intact. */
 export function removeManagedBlock(existingContent: string, packageName: string): string {
   const pattern = new RegExp(
-    `\\n*${escapeRegExp(`<!-- BEGIN ${packageName}`)}[^\\n]*-->[\\s\\S]*?${escapeRegExp(`<!-- END ${packageName} -->`)}\\n*`
+    `(?:\\r?\\n)*${escapeRegExp(`<!-- BEGIN ${packageName}`)}[^\\n]*-->[\\s\\S]*?${escapeRegExp(`<!-- END ${packageName} -->`)}(?:\\r?\\n)*`
   );
   if (!pattern.test(existingContent)) return existingContent;
 
-  const remaining = existingContent.replace(pattern, "\n\n").replace(/^\n+/, "").trimEnd();
-  return remaining === "" ? "" : `${remaining}\n`;
+  const eol = existingContent.includes("\r\n") ? "\r\n" : "\n";
+  const remaining = existingContent
+    .replace(pattern, `${eol}${eol}`)
+    .replace(/^(?:\r?\n)+/, "")
+    .trimEnd();
+  return remaining === "" ? "" : `${remaining}${eol}`;
 }
 
 export function syncManagedBlockFile(

@@ -19,7 +19,7 @@ import {
   type McpOwnership,
   type SyncManifest,
 } from "./manifest.js";
-import type { DocsHarnessId, DocsProviderId } from "./providers.js";
+import { DOCS_PROVIDERS, type DocsHarnessId, type DocsProviderId } from "./providers.js";
 import {
   DOCS_RULES_PATH,
   docsAgentsLines,
@@ -222,7 +222,13 @@ function buildHints(providers: readonly DocsProviderId[], harnesses: readonly st
     hints.push("Claude Code asks you to approve project MCP servers from .mcp.json once. Run /mcp in a session, and do this before any unattended run.");
   }
   if (harnesses.includes("antigravity-cli")) {
-    hints.push("Antigravity CLI ignores workspace MCP config until the workspace is trusted.");
+    const allow = providers
+      .filter((id) => DOCS_PROVIDERS[id].auth.kind === "none")
+      .map((id) => `mcp(${DOCS_PROVIDERS[id].serverName}/*)`)
+      .join(", ");
+    hints.push(
+      `Antigravity CLI ignores workspace MCP config until the workspace is trusted, and asks before running MCP tools by default. For unattended runs, allow ${allow} in its permissions.`
+    );
   }
   if (harnesses.includes("codex")) {
     hints.push("Codex loads project .codex/config.toml only for trusted projects.");

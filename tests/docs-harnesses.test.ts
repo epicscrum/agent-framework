@@ -305,3 +305,29 @@ describe("applyCodexToml", () => {
     expect(result.text.replace(/\r\n/g, "")).not.toContain("\n");
   });
 });
+
+describe("adoption and header comments (review fixes)", () => {
+  it("does not claim an identical entry the user already had, so disabling docs never deletes it", () => {
+    const geminiEntry = mcp(["gemini-api"]).geminiDocs;
+    const existing = JSON.stringify({ mcpServers: { geminiDocs: geminiEntry } }, null, 2) + "\n";
+    const first = applyJsonServers(existing, mcp(["gemini-api"]), { file: FILE });
+    expect(first.owned).toEqual({});
+    const off = applyJsonServers(first.text, {}, { file: FILE, previous: first.owned });
+    expect(servers(off.text).geminiDocs).toEqual(geminiEntry);
+  });
+
+  it("still owns an entry it wrote itself on a later run", () => {
+    const first = applyJsonServers(null, mcp(["gemini-api"]), { file: FILE });
+    const second = applyJsonServers(first.text, mcp(["gemini-api"]), { file: FILE, previous: first.owned });
+    expect(second.owned).toEqual(first.owned);
+  });
+
+  it("treats a trailing comment on a managed table header as a user edit, not a silent overwrite", () => {
+    const first = applyCodexToml(null, codex(["gemini-api"]), { file: "c.toml" });
+    const edited = first.text.replace("[mcp_servers.geminiDocs]", "[mcp_servers.geminiDocs] # team note");
+    const second = applyCodexToml(edited, codex(["gemini-api"]), { file: "c.toml", previous: first.owned });
+    expect(second.conflicts).toEqual([{ name: "geminiDocs", reason: "owned-entry-modified" }]);
+    expect(second.text).toContain("# team note");
+    expect(second.text.match(/\[mcp_servers\.geminiDocs\]/g)).toHaveLength(1);
+  });
+});

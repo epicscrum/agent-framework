@@ -142,3 +142,52 @@ describe("planClaudeMd", () => {
     expect(planClaudeMd("# P\n", "1.1.0", false)).toEqual({ text: null, action: "unchanged" });
   });
 });
+
+describe("CRLF files (review fixes)", () => {
+  const hasLoneLf = (s: string) => /(?<!\r)\n/.test(s);
+  const hasLoneCr = (s: string) => /\r(?!\n)/.test(s);
+
+  it("upsertManagedBlock writes the block with the file's CRLF endings and is idempotent", () => {
+    const base = "# Title\r\n\r\nbody\r\n";
+    const once = upsertManagedBlock(base, PKG, "1.0.0", ["- a", "- b"]);
+    expect(hasLoneLf(once)).toBe(false);
+    expect(hasLoneCr(once)).toBe(false);
+    expect(upsertManagedBlock(once, PKG, "1.0.0", ["- a", "- b"])).toBe(once);
+  });
+
+  it("removeManagedBlock leaves consistent CRLF and restores the original text", () => {
+    const base = "# Title\r\n\r\nbody\r\n";
+    const withBlock = upsertManagedBlock(base, PKG, "1.0.0", ["- a"]);
+    const removed = removeManagedBlock(withBlock, PKG);
+    expect(hasLoneLf(removed)).toBe(false);
+    expect(removed).toBe(base);
+  });
+
+  it("removeManagedBlock keeps text on both sides of a block in the middle", () => {
+    const block = upsertManagedBlock("", PKG, "1.0.0", ["- a"]).replace(/\n/g, "\r\n");
+    const removed = removeManagedBlock(`# T\r\n\r\nbefore\r\n\r\n${block}\r\nafter\r\n`, PKG);
+    expect(hasLoneLf(removed)).toBe(false);
+    expect(removed).toContain("before");
+    expect(removed).toContain("after");
+    expect(removed).not.toContain("BEGIN");
+  });
+
+  it("planClaudeMd adds and removes its block without mixing line endings", () => {
+    const base = "# Notes\r\n\r\nMine.\r\n";
+    const added = planClaudeMd(base, "1.1.0", true);
+    expect(added.text).not.toBeNull();
+    expect(hasLoneLf(added.text!)).toBe(false);
+    const removed = planClaudeMd(added.text!, "1.1.0", false);
+    expect(hasLoneLf(removed.text!)).toBe(false);
+    expect(removed.text).toBe(base);
+  });
+});
+
+describe("Antigravity permission note", () => {
+  it("names the enabled no-auth servers as mcp(<server>/*) and omits skipped ones", () => {
+    const text = renderDocsRules(["gemini-api", "context7"], ["antigravity-cli"]);
+    expect(text).toContain("asks before running MCP tools");
+    expect(text).toContain("`mcp(geminiDocs/*)`");
+    expect(text).not.toContain("mcp(context7/*)");
+  });
+});

@@ -59,7 +59,7 @@ Every enabled provider is written to every enabled harness. `context7` needs `CO
 | Harness | File | Notes |
 | :--- | :--- | :--- |
 | `claude-code`, `vscode` | `.mcp.json` | One shared file. Claude Code asks you to approve project servers once (`/mcp`). |
-| `antigravity-cli` | `.agents/mcp_config.json` | Uses `serverUrl`. Ignored until the workspace is trusted. |
+| `antigravity-cli` | `.agents/mcp_config.json` | Uses `serverUrl`. Ignored until the workspace is trusted. Antigravity asks before running MCP tools, so for unattended runs allow `mcp(<server>/*)`, for example `mcp(geminiDocs/*)`. |
 | `gemini-cli` | `.gemini/settings.json` | Legacy; uses `httpUrl`. Gemini CLI was replaced by Antigravity CLI. |
 | `codex` | `.codex/config.toml` | One marker-delimited block. Loaded only for trusted projects. |
 
@@ -72,10 +72,12 @@ Alongside the server entries, `init` and `sync` write:
 
 ### Safe coexistence
 
-- Servers, settings and text this package did not write are never modified or removed.
+- Servers, settings and text this package did not write are not modified or removed. An entry that already exists with exactly the content we would write is left alone and is never claimed, so disabling docs later cannot delete it.
 - Re-running `sync` with nothing to change leaves every file byte-for-byte identical.
 - A same-name entry that is not ours, or one of ours you edited, is left alone and reported as a warning. `--force` overwrites it. A Codex table you defined outside the managed block is never overwritten, even with `--force`.
 - Disabling a provider or harness removes only the entries this package wrote.
+- `validate` fails if the `docs` section of the config is invalid, instead of passing silently.
+- Python projects are detected from requirement names in `requirements*.txt` and `pyproject.toml`. Comments, descriptions and extras such as `mypkg[anthropic]` do not count.
 - If a target file is malformed JSON, or has an unmatched Codex marker, the run aborts with an error naming the file and nothing is written.
 - Nothing is written on `npm install`. Changes happen only when you run `init`, `switch` or `sync`, so they show up in `git diff`.
 - Only project files are written. Your user-level agent configuration is never touched.
