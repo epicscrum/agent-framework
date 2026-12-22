@@ -94,3 +94,17 @@ Alongside the server entries, `init` and `sync` write:
 - **Secrets.** The `context7` key is read from the environment (`${CONTEXT7_API_KEY}` in `.mcp.json`, `env_http_headers` for Codex) and is never written to any file. Antigravity CLI and Gemini CLI do not document environment expansion for headers, so `context7` is skipped for them and `sync` says so.
 - **Egress.** Unattended sessions need outbound HTTPS to the hosts listed in `docs-mcp.md`, and a Claude Code runner needs the project's `.mcp.json` servers approved before it starts.
 - **Skills are separate.** This package does not install Gemini or Claude agent skills. `init` prints the install commands as hints.
+
+## Development
+
+- Contributors need Node 20.19 or newer (or 22.12+). The test runner's bundler requires it. The published package still supports Node 20.0 and later.
+- `zod` is a peer dependency, supported on `>=3.23 <4`. The published type declarations are built against zod 3 and do not type-check with zod 4. Moving to zod 4 is planned for a future major release.
+
+### Known advisory
+
+`npm audit` reports GHSA-mrhx-c7xc-m3w5 (zod, memory use when validating very large arrays) against the zod 3 dev dependency. It is accepted for now:
+
+- No patched zod 3 release exists, and the fix is only in zod 4.6.6 and later, which would break consumers on zod 3.
+- The advisory's code path is in zod 4; zod 3 parses arrays similarly but is not named by it.
+- The schemas parse a repo's own `agent-framework.config.json`, so exploiting it needs control of a file the owner already controls. A workflow that runs `validate` or `sync` on an untrusted fork PR's config could be made to run out of memory on a throwaway CI runner, so do not run them there.
+- `npm audit --omit=dev` reports 0 vulnerabilities.
