@@ -249,6 +249,43 @@ export function transitionClaim(options: TransitionOptions): LiveClaim {
   });
 }
 
+/**
+ * A builder's readiness check found a blocker: SUBMITTED -> INPUT_REQUIRED. Creates the claim record
+ * (unowned) when the builder has not claimed the task yet, so the question is visible to everyone.
+ */
+export function requestInput(options: {
+  readonly cwd: string;
+  readonly config: AgentFrameworkConfig;
+  readonly taskId: string;
+  readonly actor: string;
+  readonly question: string;
+  readonly now?: Date;
+}): LiveClaim {
+  const { cwd, config, taskId, actor } = options;
+  const now = options.now ?? new Date();
+  return withLock(claimPath(cwd, taskId), () => {
+    const existing = readClaim(cwd, taskId);
+    const from = existing === null ? "SUBMITTED" : existing.state;
+    const decision = checkTransition(from, "INPUT_REQUIRED", actorRoles(config, actor), { reason_recorded: options.question.trim() !== "" });
+    if (!decision.ok) throw new ClaimError(decision.reason);
+    const next: LiveClaim = existing
+      ? { ...existing, state: "INPUT_REQUIRED" }
+      : {
+          task_id: taskId,
+          state: "INPUT_REQUIRED",
+          claimed_by: null,
+          claimed_at: now.toISOString(),
+          lease_expires_at: null,
+          renewed_count: 0,
+          retry_count: 0,
+          max_retries: DEFAULT_MAX_RETRIES,
+          failure_signatures: [],
+        };
+    writeClaim(cwd, next);
+    return next;
+  });
+}
+
 // --- failure signatures (2-strike stop) --------------------------------------------------------
 
 const ANSI = /\u001b\[[0-9;]*m/g;
