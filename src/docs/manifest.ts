@@ -84,6 +84,39 @@ export function setMcpOwnership(manifest: SyncManifest, ownership: McpOwnership)
   return next as SyncManifest;
 }
 
+const FILES_KEY = "files";
+
+/** Project-relative path (or `path#part` for a merged JSON entry) to the sha256 of what we last wrote. */
+export type FileOwnership = Readonly<Record<string, string>>;
+
+export function getFileOwnership(manifest: SyncManifest): FileOwnership {
+  const section = manifest[SECTION];
+  if (section === undefined) return {};
+  if (!isPlainObject(section)) throw new DocsConfigError(SYNC_MANIFEST_PATH, `"${SECTION}" must be an object`);
+  const files = section[FILES_KEY];
+  if (files === undefined) return {};
+  if (!isPlainObject(files)) throw new DocsConfigError(SYNC_MANIFEST_PATH, `"${SECTION}.${FILES_KEY}" must be an object`);
+  const result: Record<string, string> = {};
+  for (const [path, hash] of Object.entries(files)) {
+    if (typeof hash !== "string") throw new DocsConfigError(SYNC_MANIFEST_PATH, `hash for "${path}" must be a string`);
+    result[path] = hash;
+  }
+  return result;
+}
+
+/** Replaces the file ownership section, leaving the MCP section and every other manifest key alone. */
+export function setFileOwnership(manifest: SyncManifest, ownership: FileOwnership): SyncManifest {
+  const { [SECTION]: existingSection, ...rest } = manifest;
+  const section: Record<string, unknown> = isPlainObject(existingSection) ? { ...existingSection } : {};
+  const keys = Object.keys(ownership).sort();
+  if (keys.length > 0) section[FILES_KEY] = Object.fromEntries(keys.map((key) => [key, ownership[key]]));
+  else delete section[FILES_KEY];
+
+  const next: Record<string, unknown> = { ...rest };
+  if (Object.keys(section).length > 0) next[SECTION] = section;
+  return next as SyncManifest;
+}
+
 export function serializeSyncManifest(manifest: SyncManifest): string {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }

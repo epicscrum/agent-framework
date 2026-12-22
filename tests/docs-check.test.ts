@@ -9,7 +9,6 @@ import {
   checkDocsEndpoints,
   checkDocsMcp,
   provisionDocs,
-  validateBinaryLoop,
   type DocsConfig,
 } from "../src/index";
 
@@ -131,20 +130,17 @@ describe("checkDocsMcp", () => {
   });
 });
 
-describe("validateBinaryLoop docs_mcp gate", () => {
+describe("checkDocsMcp as a gate", () => {
   it("adds no docs_mcp check for repos that never opted in", () => {
-    const report = validateBinaryLoop({ cwd: makeProject(), skipCommands: true });
-    expect(report.checks.map((c) => c.name)).not.toContain("docs_mcp");
+    expect(checkDocsMcp(makeProject())).toBeNull();
   });
 
-  it("includes docs_mcp and fails the loop on drift", () => {
+  it("passes when in sync and fails on drift", () => {
     const cwd = syncedProject(cfg({ harnesses: ["claude-code"] }));
-    expect(validateBinaryLoop({ cwd, skipCommands: true }).checks.find((c) => c.name === "docs_mcp")?.ok).toBe(true);
+    expect(checkDocsMcp(cwd)?.ok).toBe(true);
 
     rmSync(join(cwd, ".mcp.json"));
-    const report = validateBinaryLoop({ cwd, skipCommands: true });
-    expect(report.checks.find((c) => c.name === "docs_mcp")?.ok).toBe(false);
-    expect(report.ok).toBe(false);
+    expect(checkDocsMcp(cwd)?.ok).toBe(false);
   });
 });
 
