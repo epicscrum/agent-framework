@@ -64,7 +64,9 @@ function readExistingConfig(cwd: string): AgentFrameworkConfig | undefined {
   try {
     return AgentFrameworkConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
   } catch (error) {
-    throw new Error(`${CONFIG_FILE} is invalid (${(error as Error).message.split("\n")[0]}). Fix it or delete it, then retry.`);
+    throw new Error(
+      `${CONFIG_FILE} is invalid or still in the v1 format (${(error as Error).message.split("\n")[0]}). Fix it, delete it, or upgrade a v1 file with \`agent-framework migrate\` once it is available.`
+    );
   }
 }
 
@@ -106,12 +108,12 @@ function writeTopologyProfile(
   const workflowDoc = [
     `# @epicscrum/agent-framework — Active Topology: \`${topology}\``,
     "",
-    `- **Architect:** ${preset.roles.architect}`,
+    `- **Orchestrator:** ${preset.roles.orchestrator}`,
     `- **Builder:** ${preset.roles.builder}`,
-    `- **Verifier:** ${preset.roles.verifier}`,
-    `- **Release:** ${preset.roles.release}`,
-    `- **Concurrency:** ${preset.concurrency.mode} (max_parallel_builders=${preset.concurrency.max_parallel_builders})`,
-    `- **Human Gate:** ${preset.human_gate}`,
+    `- **Reviewer:** ${preset.roles.reviewer}`,
+    `- **Releaser:** ${preset.roles.releaser}`,
+    `- **Max mode:** ${preset.max_mode}`,
+    `- **Protected branches:** ${preset.protected_branches.join(", ")}`,
   ].join("\n");
   writeFileSync(resolve(managedDir, "workflow.md"), workflowDoc + "\n", "utf8");
 
