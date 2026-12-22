@@ -7,6 +7,7 @@ export * from "./tasks.js";
 export * from "./hooks.js";
 export * from "./validate.js";
 export * from "./migrate.js";
+export * from "./inventory.js";
 export * from "./commands.js";
 export * from "./version.js";
 export * from "./managed-block.js";

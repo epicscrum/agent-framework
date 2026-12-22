@@ -5,7 +5,11 @@ on:
     branches: [main, develop]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  # The job id and name stay `verify`: the branch ruleset's required status check resolves by this name.
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -18,5 +22,32 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Loads the ESM and CJS builds and parses a schema through each.
       - run: npm run smoke
       - run: npm pack --dry-run
+      # The peer range is `zod >=3.25.1 <5`. Prove both ends: the floor, and the newest 4.x.
+      - name: Zod compatibility (3.25.1 floor and latest 4.x)
+        run: |
+          set -e
+          for spec in "3.25.1" "4"; do
+            npm install --no-save --no-audit --no-fund "zod@${spec}"
+            echo "zod $(node -p "require('zod/package.json').version")"
+            npm run typecheck
+            npm test
+            npm run build
+            npm run smoke
+          done
+
+  # Needs the network (npx resolves published packages), so it is a separate job. It is not part of `verify`.
+  command-inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Every default check command resolves
+        run: node scripts/command-inventory.mjs

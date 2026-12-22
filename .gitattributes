@@ -1,0 +1,12 @@
+# Deterministic line endings: managed-file hashes (hooks, settings, manifests) must not depend on the OS.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.tgz binary
