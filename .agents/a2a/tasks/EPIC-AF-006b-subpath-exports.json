@@ -1,0 +1,35 @@
+{
+  "schema_version": "2.0",
+  "task_id": "EPIC-AF-006b-subpath-exports",
+  "epic_id": "EPIC-AF-006b",
+  "mode": "dual-simple",
+  "base_branch": "main",
+  "base_sha": "7803eb040af7f57ff781a4f5bd92bb104ce480f8",
+  "allowed_files": [
+    "package.json",
+    "scripts/smoke.mjs",
+    "README.md",
+    "tests/**"
+  ],
+  "forbidden_touches": [
+    "dist/**",
+    "src/**"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-exports",
+      "description": "Add additive ./tasks, ./claims, and ./validate exports to package.json (types/import/require) pointing to existing dist output, and bump version to 2.0.1",
+      "check_id": "typecheck"
+    },
+    {
+      "id": "AC-smoke",
+      "description": "Verify ESM and CJS imports of ./tasks, ./claims, and ./validate in scripts/smoke.mjs (plus existing root/schemas/validator/managed-block)",
+      "check_id": "test"
+    },
+    {
+      "id": "AC-scan",
+      "description": "CodeSentry scan stays clean with zero errors",
+      "check_id": "codesentry"
+    }
+  ]
+}
