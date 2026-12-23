@@ -30,6 +30,21 @@
       "types": "./dist/types/managed-block.d.ts",
       "import": "./dist/esm/managed-block.js",
       "require": "./dist/cjs/managed-block.js"
+    },
+    "./tasks": {
+      "types": "./dist/types/tasks.d.ts",
+      "import": "./dist/esm/tasks.js",
+      "require": "./dist/cjs/tasks.js"
+    },
+    "./claims": {
+      "types": "./dist/types/claims.d.ts",
+      "import": "./dist/esm/claims.js",
+      "require": "./dist/cjs/claims.js"
+    },
+    "./validate": {
+      "types": "./dist/types/validate.d.ts",
+      "import": "./dist/esm/validate.js",
+      "require": "./dist/cjs/validate.js"
     }
   },
   "files": [

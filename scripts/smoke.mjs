@@ -27,4 +27,24 @@ expect(Object.keys(cjsIndex).length > 0, "CJS index has no exports");
 expect(cjsSchemas.DispatchSchema.safeParse(sample).success, "CJS DispatchSchema rejected a valid sample");
 expect(!cjsSchemas.DispatchSchema.safeParse({ ...sample, allowed_files: [] }).success, "CJS DispatchSchema accepted empty allowed_files");
 
+const esmTasks = await import(pathToFileURL(join(dist, "esm", "tasks.js")).href);
+const esmClaims = await import(pathToFileURL(join(dist, "esm", "claims.js")).href);
+const esmValidate = await import(pathToFileURL(join(dist, "esm", "validate.js")).href);
+expect(typeof esmTasks.writePacket === "function", "ESM ./tasks is missing writePacket");
+expect(typeof esmTasks.isPacketCommitted === "function", "ESM ./tasks is missing isPacketCommitted");
+expect(typeof esmClaims.readClaim === "function", "ESM ./claims is missing readClaim");
+expect(typeof esmClaims.readReport === "function", "ESM ./claims is missing readReport");
+expect(typeof esmValidate.computeReportHash === "function", "ESM ./validate is missing computeReportHash");
+expect(typeof esmValidate.verifyReportForVerdict === "function", "ESM ./validate is missing verifyReportForVerdict");
+
+const cjsTasks = require(join(dist, "cjs", "tasks.js"));
+const cjsClaims = require(join(dist, "cjs", "claims.js"));
+const cjsValidate = require(join(dist, "cjs", "validate.js"));
+expect(typeof cjsTasks.writePacket === "function", "CJS ./tasks is missing writePacket");
+expect(typeof cjsTasks.isPacketCommitted === "function", "CJS ./tasks is missing isPacketCommitted");
+expect(typeof cjsClaims.readClaim === "function", "CJS ./claims is missing readClaim");
+expect(typeof cjsClaims.readReport === "function", "CJS ./claims is missing readReport");
+expect(typeof cjsValidate.computeReportHash === "function", "CJS ./validate is missing computeReportHash");
+expect(typeof cjsValidate.verifyReportForVerdict === "function", "CJS ./validate is missing verifyReportForVerdict");
+
 console.log("✔ smoke: ESM and CJS entry points load and parse");
