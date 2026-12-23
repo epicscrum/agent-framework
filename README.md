@@ -118,6 +118,8 @@ Hooks and the validator can be bypassed by anyone with write access. These setti
 
 `npx @epicscrum/agent-framework validate` on a repo that only has `DISPATCH.json` stops with a pointer to `migrate`. The `./validator` entry point now exports only `checkAllowedFiles`; use `validateTask` from the package root.
 
+The package also exposes `./tasks` (packet, handoff, verdict and waiver I/O, e.g. `writePacket`, `isPacketCommitted`), `./claims` (claim and report I/O, e.g. `readClaim`, `readReport`), and `./validate` (`validateTask`, `computeReportHash`, `verifyReportForVerdict`) as subpath exports, alongside `./schemas` and `./managed-block`.
+
 ## Live documentation MCP
 
 Coding agents write outdated SDK code because their training data has a cutoff. This package can add documentation MCP servers to each agent harness in a repo, together with rules telling the agent to consult them before writing API code. It is **opt-in**: a repo with no `docs` section is not changed in any way.
