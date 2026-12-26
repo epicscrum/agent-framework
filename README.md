@@ -198,6 +198,10 @@ Alongside the server entries, `init` and `sync` write:
 - **Egress.** Unattended sessions need outbound HTTPS to the hosts listed in `docs-mcp.md`, and a Claude Code runner needs the project's `.mcp.json` servers approved before it starts.
 - **Skills are separate.** This package does not install Gemini or Claude agent skills. `init` prints the install commands as hints.
 
+## Scope: ecosystem catalog vs. this package
+
+`agent-framework` stays decoupled from any hardcoded list of `@epicscrum/*` packages. EpicScrum owns the ecosystem package catalog — see the [package selection guide](https://github.com/epicscrum/EpicScrum/blob/main/docs/package-selection-guide.md) and `docs/ecosystem-catalog.json` in that repository. This package only reads configuration you provide (`agent-framework.config.json`) and never ships or infers which `@epicscrum/*` packages a repository should use.
+
 ## Development
 
 - Contributors need Node 20.19 or newer (or 22.12+). The test runner's bundler requires it. The published package still supports Node 20.0 and later.
