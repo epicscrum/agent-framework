@@ -45,7 +45,8 @@
       "types": "./dist/types/validate.d.ts",
       "import": "./dist/esm/validate.js",
       "require": "./dist/cjs/validate.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -71,7 +72,8 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
   "repository": {
     "type": "git",
