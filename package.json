@@ -80,5 +80,5 @@
     "url": "git+https://github.com/epicscrum/agent-framework.git"
   },
   "author": "Colin Cullis",
-  "license": "UNLICENSED"
+  "license": "MIT"
 }
